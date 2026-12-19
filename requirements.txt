@@ -1,0 +1,10 @@
+# Torch versi CPU (jauh lebih kecil dari versi CUDA bawaan PyPI)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+transformers==5.27.1
+huggingface_hub==2.8.0
+streamlit==1.68.0
+pillow>=12
+pillow-heif
+opencv-python-headless
+numpy
