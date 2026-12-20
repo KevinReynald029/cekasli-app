@@ -31,19 +31,19 @@ MAX_PATCHES = int(setting("MAX_PATCHES", 60))
 st.set_page_config(page_title="Check AI or Real", page_icon="🔎", layout="wide")
 
 VERDICTS = {
-    "real": {"title": "Kemungkinan foto asli", "color": "#2F6B4F", "soft": "#E3EFE7", "icon": "✓",
+    "real": {"title": "Kemungkinan foto asli", "color": "#5FB37E", "soft": "#1B3326", "icon": "✓",
              "text": "Model tidak menemukan cukup tanda gambar buatan AI."},
-    "uncertain": {"title": "Tidak yakin", "color": "#8A6D1F", "soft": "#F4EDD6", "icon": "?",
+    "uncertain": {"title": "Tidak yakin", "color": "#D9B44A", "soft": "#352E17", "icon": "?",
                   "text": "Skornya di tengah. Model tidak cukup yakin ke salah satu arah."},
-    "ai": {"title": "Kemungkinan dibuat AI", "color": "#9B3535", "soft": "#F4E1E0", "icon": "!",
+    "ai": {"title": "Kemungkinan dibuat AI", "color": "#E0675E", "soft": "#3A1F1D", "icon": "!",
            "text": "Model menemukan banyak tanda yang mirip gambar buatan generator AI."},
 }
 
 CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');
-:root { --ink: #22302C; --muted: #5E6B66; --paper: #F8F7F3; --linen: #EFF1EC; --sand: #B9C7BC;
-        --accent: #1F4E45; --moss: #4F7A5A; --line: #DDE2DA; }
+:root { --ink: #E6ECE8; --muted: #9AA9A2; --card: #172320; --paper: #0F1614; --linen: #1C2926; --sand: #3E5A50;
+        --accent: #6FBF9F; --moss: #4F7A5A; --line: #2A3A35; }
 html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-family: 'Inter', sans-serif; color: var(--ink); }
 .block-container { max-width: 1080px; padding-top: 2rem; padding-bottom: 3rem; }
 #MainMenu, footer, header [data-testid="stToolbar"] { visibility: hidden; }
@@ -59,7 +59,7 @@ html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-famil
 .chip { background: var(--linen); border: 1px solid var(--line); color: var(--ink);
         padding: .3rem .75rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
 
-.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.4rem 1.5rem; }
 
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
 .step { background: var(--linen); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
@@ -76,14 +76,14 @@ html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-famil
 .gauge .sub { font-size: .78rem; color: var(--muted); margin-top: .35rem; font-weight: 600; }
 .badge { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .95rem; border-radius: 999px;
          font-weight: 700; font-size: 1rem; }
-.badge .ic { width: 22px; height: 22px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center;
+.badge .ic { width: 22px; height: 22px; border-radius: 50%; color: #0F1614; font-weight: 800; display: inline-flex; align-items: center;
              justify-content: center; font-size: .8rem; }
 .verdict-text { color: var(--muted); font-size: .92rem; margin: .8rem auto 0; max-width: 360px; line-height: 1.5; }
 
 .scale { margin: 1.3rem 0 .3rem; }
 .scale .bar { position: relative; height: 8px; border-radius: 999px;
-              background: linear-gradient(90deg, #4F7A5A 0%, #4F7A5A 35%, #C9A43B 35%, #C9A43B 65%, #A8453F 65%, #A8453F 100%); }
-.scale .marker { position: absolute; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+              background: linear-gradient(90deg, #5FB37E 0%, #5FB37E 35%, #D9B44A 35%, #D9B44A 65%, #E0675E 65%, #E0675E 100%); }
+.scale .marker { position: absolute; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card);
                  border: 4px solid var(--ink); transform: translateX(-50%); }
 .scale .labels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: .45rem; font-weight: 600; }
 
@@ -92,9 +92,9 @@ html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-famil
 .stat b { display: block; font-size: 1.1rem; color: var(--ink); }
 .stat span { font-size: .75rem; color: var(--muted); font-weight: 600; }
 
-.note { font-size: .78rem; color: #84918B; margin-top: 1rem; line-height: 1.5; }
+.note { font-size: .78rem; color: #7E8C86; margin-top: 1rem; line-height: 1.5; }
 .legend { display: flex; align-items: center; gap: .6rem; font-size: .78rem; color: var(--muted); margin-top: .4rem; }
-.legend .grad { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #4F7A5A, #C9A43B, #A8453F); }
+.legend .grad { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #5FB37E, #D9B44A, #E0675E); }
 
 [data-testid="stFileUploaderDropzone"] { border: 2px dashed var(--sand); background: var(--linen); border-radius: 14px; padding: 1.6rem; }
 [data-testid="stTabs"] button p { font-weight: 600; }
@@ -121,7 +121,7 @@ def gauge(p: float, color: str) -> str:
     return f"""
 <div class="gauge">
   <svg width="210" height="210" viewBox="0 0 210 210">
-    <circle cx="105" cy="105" r="{r}" fill="none" stroke="#E6EAE4" stroke-width="18"/>
+    <circle cx="105" cy="105" r="{r}" fill="none" stroke="#24332F" stroke-width="18"/>
     <circle cx="105" cy="105" r="{r}" fill="none" stroke="{color}" stroke-width="18" stroke-linecap="round"
             stroke-dasharray="{c * p:.1f} {c:.1f}"/>
   </svg>
@@ -139,7 +139,7 @@ def patch_map(std_img: Image.Image, coords, probs) -> Image.Image:
         acc[y:y + ci.PATCH, x:x + ci.PATCH] += p
         cnt[y:y + ci.PATCH, x:x + ci.PATCH] += 1
     m = acc / np.maximum(cnt, 1)
-    stops = np.array([[79, 122, 90], [201, 164, 59], [168, 69, 63]], np.float32)  # hijau, mustard, merah bata
+    stops = np.array([[95, 179, 126], [217, 180, 74], [224, 103, 94]], np.float32)  # hijau, mustard, merah bata
     t = np.clip(m, 0, 1)[..., None] * 2
     low = stops[0] + (stops[1] - stops[0]) * np.clip(t, 0, 1)
     high = stops[1] + (stops[2] - stops[1]) * np.clip(t - 1, 0, 1)
