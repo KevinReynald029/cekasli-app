@@ -1,7 +1,8 @@
-"""CekAsli: demo deteksi gambar buatan AI (model E4: CLIP ViT-L/14 beku + linear head + augmentasi)."""
+"""Check AI or Real: deteksi gambar buatan AI (model E4: CLIP ViT-L/14 beku + linear head + augmentasi)."""
 import os
 import time
 
+import numpy as np
 import streamlit as st
 import torch
 from huggingface_hub import hf_hub_download
@@ -27,10 +28,82 @@ HEAD_SHA256 = setting("HEAD_SHA256")  # opsional: checkpoint_sha256 dari registr
 HF_TOKEN = setting("HF_TOKEN")  # hanya perlu bila model repo dibuat private
 MAX_PATCHES = int(setting("MAX_PATCHES", 60))
 
-st.set_page_config(page_title="CekAsli: deteksi gambar AI", page_icon="🔍", layout="centered")
+st.set_page_config(page_title="Check AI or Real", page_icon="🔎", layout="wide")
+
+VERDICTS = {
+    "real": {"title": "Kemungkinan foto asli", "color": "#2F6B4F", "soft": "#E3EFE7", "icon": "✓",
+             "text": "Model tidak menemukan cukup tanda gambar buatan AI."},
+    "uncertain": {"title": "Tidak yakin", "color": "#8A6D1F", "soft": "#F4EDD6", "icon": "?",
+                  "text": "Skornya di tengah. Model tidak cukup yakin ke salah satu arah."},
+    "ai": {"title": "Kemungkinan dibuat AI", "color": "#9B3535", "soft": "#F4E1E0", "icon": "!",
+           "text": "Model menemukan banyak tanda yang mirip gambar buatan generator AI."},
+}
+
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');
+:root { --ink: #22302C; --muted: #5E6B66; --paper: #F8F7F3; --linen: #EFF1EC; --sand: #B9C7BC;
+        --accent: #1F4E45; --moss: #4F7A5A; --line: #DDE2DA; }
+html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-family: 'Inter', sans-serif; color: var(--ink); }
+.block-container { max-width: 1080px; padding-top: 2rem; padding-bottom: 3rem; }
+#MainMenu, footer, header [data-testid="stToolbar"] { visibility: hidden; }
+
+.hero { padding: 2.2rem 0 1.6rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
+.hero .kicker { font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.hero h1 { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; font-weight: 700; margin: .35rem 0 .5rem;
+           color: var(--ink) !important; letter-spacing: -.01em; line-height: 1.1; padding: 0 !important; }
+.hero h1 span { color: var(--ink) !important; }
+.hero h1 .accent { color: var(--accent) !important; font-style: normal; }
+.hero p { font-size: 1.05rem; margin: 0; color: var(--muted); max-width: 620px; line-height: 1.6; }
+.chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1.1rem; }
+.chip { background: var(--linen); border: 1px solid var(--line); color: var(--ink);
+        padding: .3rem .75rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.4rem 1.5rem; }
+
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
+.step { background: var(--linen); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+.step .num { font-family: 'Fraunces', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: var(--accent);
+             line-height: 1; margin-bottom: .5rem; }
+.step h4 { margin: 0 0 .3rem; font-size: .98rem; color: var(--ink); }
+.step p { margin: 0; font-size: .88rem; color: var(--muted); line-height: 1.5; }
+
+.result { text-align: center; }
+.gauge { position: relative; width: 200px; height: 200px; margin: .4rem auto 1rem; }
+.gauge svg { transform: rotate(-90deg); }
+.gauge .val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.gauge .pct { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; font-weight: 700; line-height: 1; }
+.gauge .sub { font-size: .78rem; color: var(--muted); margin-top: .35rem; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .95rem; border-radius: 999px;
+         font-weight: 700; font-size: 1rem; }
+.badge .ic { width: 22px; height: 22px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center;
+             justify-content: center; font-size: .8rem; }
+.verdict-text { color: var(--muted); font-size: .92rem; margin: .8rem auto 0; max-width: 360px; line-height: 1.5; }
+
+.scale { margin: 1.3rem 0 .3rem; }
+.scale .bar { position: relative; height: 8px; border-radius: 999px;
+              background: linear-gradient(90deg, #4F7A5A 0%, #4F7A5A 35%, #C9A43B 35%, #C9A43B 65%, #A8453F 65%, #A8453F 100%); }
+.scale .marker { position: absolute; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+                 border: 4px solid var(--ink); transform: translateX(-50%); }
+.scale .labels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: .45rem; font-weight: 600; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: 1.1rem; }
+.stat { background: var(--linen); border-radius: 12px; padding: .7rem .5rem; }
+.stat b { display: block; font-size: 1.1rem; color: var(--ink); }
+.stat span { font-size: .75rem; color: var(--muted); font-weight: 600; }
+
+.note { font-size: .78rem; color: #84918B; margin-top: 1rem; line-height: 1.5; }
+.legend { display: flex; align-items: center; gap: .6rem; font-size: .78rem; color: var(--muted); margin-top: .4rem; }
+.legend .grad { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #4F7A5A, #C9A43B, #A8453F); }
+
+[data-testid="stFileUploaderDropzone"] { border: 2px dashed var(--sand); background: var(--linen); border-radius: 14px; padding: 1.6rem; }
+[data-testid="stTabs"] button p { font-weight: 600; }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } .hero h1 { font-size: 2.2rem; } }
+</style>
+"""
 
 
-@st.cache_resource(show_spinner="Memuat model (pertama kali bisa 1–3 menit)...")
+@st.cache_resource(show_spinner="Menyiapkan model. Pertama kali bisa 1–3 menit...")
 def load_detector():
     torch.set_num_threads(ci.default_threads())
     head_path = hf_hub_download(HEAD_REPO, HEAD_FILENAME, token=HF_TOKEN)
@@ -39,26 +112,71 @@ def load_detector():
     return ci.Detector(vision, head)
 
 
-st.title("🔍 CekAsli")
-st.write("Unggah sebuah gambar. Model akan memperkirakan seberapa besar kemungkinan gambar itu **dibuat AI**.")
+def html(markup: str):
+    st.markdown(markup, unsafe_allow_html=True)
 
-with st.expander("⚠️ Baca dulu: batasan model", expanded=False):
-    st.markdown(
-        """
-- Ini **prototipe tugas kuliah**, bukan alat bukti. Hasilnya bisa salah ke dua arah.
-- **Alarm palsu:** pada foto asli dari test set, sekitar **1 dari 9** foto asli dianggap AI (specificity 0,89).
-- **Lolos:** sekitar **1 dari 4** gambar dari generator yang tidak dilihat saat training tidak tertangkap,
-  dan lebih banyak lagi bila gambarnya sudah dikompres. Generator seperti **Flux 1.1 Pro** dan **Recraft v3**
-  paling sering lolos (hanya sekitar 33–39% tertangkap).
-- Model dilatih pada dataset OpenFake (gambar umum dan Reddit). Gambar jenis lain (dokumen, tangkapan layar,
-  gambar yang sudah diedit) belum diuji.
-- Gambar yang diunggah hanya diproses di memori dan tidak disimpan.
-"""
-    )
 
-uploaded = st.file_uploader("Pilih gambar", type=["jpg", "jpeg", "png", "webp", "bmp", "heic", "heif"], max_upload_size=20)
+def gauge(p: float, color: str) -> str:
+    r, c = 88, 2 * np.pi * 88
+    return f"""
+<div class="gauge">
+  <svg width="210" height="210" viewBox="0 0 210 210">
+    <circle cx="105" cy="105" r="{r}" fill="none" stroke="#E6EAE4" stroke-width="18"/>
+    <circle cx="105" cy="105" r="{r}" fill="none" stroke="{color}" stroke-width="18" stroke-linecap="round"
+            stroke-dasharray="{c * p:.1f} {c:.1f}"/>
+  </svg>
+  <div class="val"><div class="pct" style="color:{color}">{round(p * 100)}%</div>
+  <div class="sub">kemungkinan dibuat AI</div></div>
+</div>"""
 
-if uploaded is not None:
+
+def patch_map(std_img: Image.Image, coords, probs) -> Image.Image:
+    """Hanya untuk tampilan: rata-rata p(fake) patch yang menutupi tiap piksel, ditumpuk di atas gambar."""
+    w, h = std_img.size
+    acc = np.zeros((h, w), np.float32)
+    cnt = np.zeros((h, w), np.float32)
+    for (x, y), p in zip(coords, probs):
+        acc[y:y + ci.PATCH, x:x + ci.PATCH] += p
+        cnt[y:y + ci.PATCH, x:x + ci.PATCH] += 1
+    m = acc / np.maximum(cnt, 1)
+    stops = np.array([[79, 122, 90], [201, 164, 59], [168, 69, 63]], np.float32)  # hijau, mustard, merah bata
+    t = np.clip(m, 0, 1)[..., None] * 2
+    low = stops[0] + (stops[1] - stops[0]) * np.clip(t, 0, 1)
+    high = stops[1] + (stops[2] - stops[1]) * np.clip(t - 1, 0, 1)
+    color = np.where(t <= 1, low, high)
+    gray = np.asarray(std_img.convert("L"), np.float32)[..., None].repeat(3, 2)
+    return Image.fromarray((gray * 0.55 + color * 0.45).astype(np.uint8))
+
+
+html(CSS)
+html("""
+<div class="hero">
+  <div class="kicker">Deteksi gambar buatan AI</div>
+  <h1>Check <em class="accent">AI</em> or Real</h1>
+  <p>Unggah sebuah gambar dan lihat seberapa besar kemungkinan gambar itu dibuat oleh AI.
+  Gambar dianalisis per bagian kecil, lalu hasilnya digabungkan.</p>
+  <div class="chips">
+    <span class="chip">CLIP ViT-L/14</span><span class="chip">Tahan kompresi JPEG</span>
+    <span class="chip">Dianalisis per patch</span><span class="chip">Gambar tidak disimpan</span>
+  </div>
+</div>""")
+
+uploaded = st.file_uploader(
+    "Seret gambar ke sini atau klik untuk memilih (JPG, PNG, WebP, HEIC · maks. 20 MB)",
+    type=["jpg", "jpeg", "png", "webp", "bmp", "heic", "heif"], max_upload_size=20,
+)
+
+if uploaded is None:
+    html("""
+<div class="steps">
+  <div class="step"><div class="num">1</div><h4>Unggah gambar</h4>
+    <p>Foto, ilustrasi atau gambar dari media sosial. Gambar hanya diproses di memori.</p></div>
+  <div class="step"><div class="num">2</div><h4>Dipotong per bagian</h4>
+    <p>Gambar diseragamkan lalu dipotong menjadi patch 224 × 224 piksel tanpa diperkecil, agar jejak halus generator tidak hilang.</p></div>
+  <div class="step"><div class="num">3</div><h4>Dinilai CLIP</h4>
+    <p>Setiap patch dinilai oleh CLIP ViT-L/14 dan linear head. Skor akhir adalah rata-rata semua patch.</p></div>
+</div>""")
+else:
     data = uploaded.getvalue()
     try:
         img = ci.decode(data)
@@ -77,40 +195,53 @@ if uploaded is not None:
         )
         st.stop()
 
-    st.image(img, caption=f"{uploaded.name} · {img.size[0]}×{img.size[1]} px", width="stretch")
-
     detector = load_detector()
     t0 = time.perf_counter()
-    with st.spinner(f"Menganalisis {n} patch..."):
+    with st.spinner(f"Menganalisis {n} patch... biasanya 10–20 detik"):
         result = detector.predict_image(img, img.size)
     elapsed = time.perf_counter() - t0
 
     p = result.p_fake
-    label = ci.verdict(p)
-    pct = round(p * 100)
-    if label == "ai":
-        st.error(f"### Kemungkinan dibuat AI\nKemungkinan dibuat AI: **{pct}%**")
-    elif label == "real":
-        st.success(f"### Kemungkinan foto asli\nKemungkinan dibuat AI: **{pct}%**")
-    else:
-        st.warning(f"### Tidak yakin\nKemungkinan dibuat AI: **{pct}%**. Model tidak cukup yakin ke salah satu arah.")
-    st.progress(min(max(p, 0.0), 1.0))
-    st.caption(
-        "Keputusan model saat evaluasi memakai batas 50%. Label tiga tingkat di sini (di bawah 35%, 35–65%, di atas 65%) "
-        "hanya untuk tampilan dan tidak divalidasi terpisah."
-    )
+    v = VERDICTS[ci.verdict(p)]
+    left, right = st.columns([1.25, 1], gap="large")
+
+    with left:
+        tab_img, tab_map = st.tabs(["Gambar", "Peta per bagian"])
+        with tab_img:
+            st.image(img, width="stretch")
+            st.caption(f"{img.size[0]}×{img.size[1]} px")
+        with tab_map:
+            st.image(patch_map(ci.standardize(img), result.coords, result.patch_p_fake), width="stretch")
+            html('<div class="legend"><span>asli</span><div class="grad"></div><span>AI</span></div>')
+            st.caption("Warna menunjukkan skor rata-rata patch yang menutupi area itu. Ini alat bantu baca, "
+                       "bukan penanda lokasi editan.")
+
+    with right:
+        html(f"""
+<div class="card result">
+  {gauge(p, v["color"])}
+  <span class="badge" style="background:{v["soft"]};color:{v["color"]}">
+    <span class="ic" style="background:{v["color"]}">{v["icon"]}</span>{v["title"]}</span>
+  <div class="verdict-text">{v["text"]}</div>
+  <div class="scale">
+    <div class="bar"><div class="marker" style="left:{p * 100:.1f}%"></div></div>
+    <div class="labels"><span>Asli</span><span>Tidak yakin</span><span>AI</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>{result.n_patches}</b><span>patch</span></div>
+    <div class="stat"><b>{result.patch_p_fake.max() * 100:.0f}%</b><span>patch tertinggi</span></div>
+    <div class="stat"><b>{elapsed:.1f} dtk</b><span>waktu analisis</span></div>
+  </div>
+  <div class="note">Batas keputusan model saat evaluasi adalah 50%. Pembagian tiga warna
+  (di bawah 35%, 35–65%, di atas 65%) hanya untuk memudahkan membaca hasil.</div>
+</div>""")
 
     with st.expander("Detail teknis"):
         st.markdown(
             f"""
-- Model: **E4** = CLIP ViT-L/14 beku (`{ci.CLIP_ID}`, revisi `{ci.CLIP_REVISION[:8]}`) + linear head (1.538 parameter), dilatih dengan augmentasi resize, blur dan JPEG.
+- Model **E4**: CLIP ViT-L/14 beku (`{ci.CLIP_ID}`, revisi `{ci.CLIP_REVISION[:8]}`) + linear head (1.538 parameter), dilatih dengan augmentasi resize, blur dan JPEG.
 - Ukuran setelah standardisasi (sisi pendek 512): {result.size_standardized[0]}×{result.size_standardized[1]} px
-- Jumlah patch 224×224: {result.n_patches}
-- p(fake) per patch: min {result.patch_p_fake.min():.2f} · median {float(sorted(result.patch_p_fake)[result.n_patches // 2]):.2f} · maks {result.patch_p_fake.max():.2f}
+- p(fake) per patch: min {result.patch_p_fake.min():.2f} · median {float(np.median(result.patch_p_fake)):.2f} · maks {result.patch_p_fake.max():.2f}
 - Skor gambar = rata-rata p(fake) semua patch = {p:.4f}
-- Waktu analisis: {elapsed:.1f} detik (CPU)
 """
         )
-
-st.divider()
-st.caption("CekAsli · Final Project COMP6826001 Deep Learning · BINUS University")
