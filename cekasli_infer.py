@@ -149,19 +149,22 @@ class Result:
 
 
 class Detector:
-    def __init__(self, vision_model, head: dict, chunk: int = 8):
+    def __init__(self, vision_model, head: dict, chunk: int = 4):
         self.vision = vision_model
         self.head = head
         self.chunk = chunk
 
     @torch.inference_mode()
-    def features(self, u8: np.ndarray) -> torch.Tensor:
+    def features(self, u8: np.ndarray, on_progress=None) -> torch.Tensor:
+        """on_progress(selesai, total) dipanggil tiap beberapa patch; tidak memengaruhi hasil."""
         x = torch.from_numpy(u8).permute(0, 3, 1, 2).float().div_(255.0)
         x = (x - CLIP_MEAN) / CLIP_STD
         out = []
         for part in x.split(self.chunk):
             emb = self.vision(pixel_values=part).image_embeds  # visual_projection(pooler_output)
             out.append(F.normalize(emb.float(), p=2, dim=1))
+            if on_progress:
+                on_progress(sum(len(o) for o in out), len(u8))
         return torch.cat(out)
 
     @torch.inference_mode()
@@ -170,10 +173,10 @@ class Detector:
         z = (feats - h["mean"]) / h["std"] if h["standardize"] else feats
         return h["head"](z).float().softmax(1)[:, 1].numpy().astype(np.float64)
 
-    def predict_image(self, img: Image.Image, size_original=None) -> Result:
+    def predict_image(self, img: Image.Image, size_original=None, on_progress=None) -> Result:
         std_img = standardize(img)
         u8, coords = patches(std_img)
-        p = self.score_features(self.features(u8))
+        p = self.score_features(self.features(u8, on_progress))
         return Result(float(p.mean()), p, coords, size_original or img.size, std_img.size)
 
     def predict_dataset_file(self, path: str) -> Result:
