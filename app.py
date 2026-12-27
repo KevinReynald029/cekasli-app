@@ -81,6 +81,12 @@ html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader, [data-testi
 .meter .zone.on { color: var(--fg); font-weight: 600; }
 .meter .pin { position: absolute; top: -5px; width: 4px; height: 16px; border-radius: 2px; background: var(--fg);
               box-shadow: 0 0 0 3px var(--canvas); transform: translateX(-50%); }
+.loading { font-size: 14px; color: var(--fg); }
+.loading .track { position: relative; height: 6px; margin: 14px 0 4px; border-radius: 3px; background: #2a313c; overflow: hidden; }
+.loading .track span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .4s; }
+.loading .track .slide { position: absolute; left: -30%; width: 30%; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .loading .track .slide { animation: none; left: 0; width: 100%; opacity: .5; } }
 .note { font-size: 12px; color: var(--muted); margin: 12px 0 16px; line-height: 1.5; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .legend .grad { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #3fb950, #d29922, #f85149); }
@@ -92,7 +98,7 @@ html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader, [data-testi
 """
 
 
-@st.cache_resource(show_spinner="Loading the model. The first run can take 1–3 minutes...")
+@st.cache_resource(show_spinner=False)
 def load_detector():
     torch.set_num_threads(ci.default_threads())
     head_path = hf_hub_download(HEAD_REPO, HEAD_FILENAME, token=HF_TOKEN)
@@ -103,6 +109,13 @@ def load_detector():
 
 def html(markup: str):
     st.markdown(markup, unsafe_allow_html=True)
+
+
+def loading_box(text: str, done: float | None = None) -> str:
+    """Kotak Result saat menunggu. done = 0..1 untuk bar kemajuan, None untuk bar berjalan."""
+    bar = '<span class="slide"></span>' if done is None else f'<span style="width:{max(done, 0.03) * 100:.0f}%"></span>'
+    return (f'<div class="box"><div class="box-header">Result</div><div class="box-body loading" role="status">'
+            f'{text}<div class="track">{bar}</div></div></div>')
 
 
 def meter(p: float, active: str) -> str:
@@ -169,35 +182,48 @@ else:
         st.error("This file can’t be read as an image.")
         st.stop()
 
+    # Gambar tampil dulu supaya pengguna bisa langsung memastikan file yang diunggah sudah benar.
+    left, right = st.columns([1.35, 1], gap="medium")
+    with left:
+        tab_img, tab_map = st.tabs(["Image", "Patch map"])
+        preview = img.copy()
+        preview.thumbnail((1400, 1400))
+        tab_img.image(preview, width="stretch")
+        map_slot = tab_map.empty()
+        map_slot.caption("The patch map appears here when the analysis is done.")
+    result_slot = right.empty()
+
     n = ci.count_patches(*img.size)
     if n > MAX_PATCHES:
-        st.error(
+        result_slot.error(
             f"The image is too long or too wide ({img.size[0]}×{img.size[1]} → {n} patches, limit {MAX_PATCHES}). "
             "Crop it closer to a square, then try again."
         )
         st.stop()
 
+    def show(text, done=None):
+        # Pembaruan ini juga memberi Streamlit kesempatan menghentikan analisis bila pengguna mengganti gambar.
+        result_slot.markdown(loading_box(text, done), unsafe_allow_html=True)
+
+    show("Loading the model. The first run can take 1–3 minutes...")
     detector = load_detector()
+    show(f"Analyzing {n} patches...", 0)
     t0 = time.perf_counter()
-    with st.spinner(f"Analyzing {n} patches..."):
-        result = detector.predict_image(img, img.size)
+    result = detector.predict_image(
+        img, img.size, on_progress=lambda done, total: show(f"Analyzing patches: {done} of {total}", done / total)
+    )
     elapsed = time.perf_counter() - t0
 
     p = result.p_fake
     key = ci.verdict(p)
     v = VERDICTS[key]
-    left, right = st.columns([1.35, 1], gap="medium")
 
-    with left:
-        tab_img, tab_map = st.tabs(["Image", "Patch map"])
-        with tab_img:
-            st.image(img, width="stretch")
-        with tab_map:
-            st.image(patch_map(ci.standardize(img), result.coords, result.patch_p_fake), width="stretch")
-            html('<div class="legend"><span>real</span><div class="grad"></div><span>AI</span></div>')
-            st.caption("Colors show the average score of the patches covering each area. This does not locate edits.")
+    with map_slot.container():
+        st.image(patch_map(ci.standardize(img), result.coords, result.patch_p_fake), width="stretch")
+        html('<div class="legend"><span>real</span><div class="grad"></div><span>AI</span></div>')
+        st.caption("Colors show the average score of the patches covering each area. This does not locate edits.")
 
-    with right:
+    with result_slot.container():
         w, h = result.size_standardized
         html(f"""
 <div class="box">
