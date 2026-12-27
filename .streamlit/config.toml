@@ -6,7 +6,8 @@ gatherUsageStats = false
 
 [theme]
 base = "dark"
-primaryColor = "#6FBF9F"
-backgroundColor = "#0F1614"
-secondaryBackgroundColor = "#1C2926"
-textColor = "#E6ECE8"
+primaryColor = "#4493f8"
+backgroundColor = "#0d1117"
+secondaryBackgroundColor = "#151b23"
+textColor = "#f0f6fc"
+font = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
