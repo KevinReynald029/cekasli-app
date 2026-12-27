@@ -30,80 +30,69 @@ MAX_PATCHES = int(setting("MAX_PATCHES", 60))
 
 st.set_page_config(page_title="Check AI or Real", page_icon="🔎", layout="wide")
 
+# Warna dan font mengikuti Primer, design system GitHub (tema dark, @primer/primitives).
 VERDICTS = {
-    "real": {"title": "Kemungkinan foto asli", "color": "#5FB37E", "soft": "#1B3326", "icon": "✓",
-             "text": "Model tidak menemukan cukup tanda gambar buatan AI."},
-    "uncertain": {"title": "Tidak yakin", "color": "#D9B44A", "soft": "#352E17", "icon": "?",
-                  "text": "Skornya di tengah. Model tidak cukup yakin ke salah satu arah."},
-    "ai": {"title": "Kemungkinan dibuat AI", "color": "#E0675E", "soft": "#3A1F1D", "icon": "!",
-           "text": "Model menemukan banyak tanda yang mirip gambar buatan generator AI."},
+    "real": {"title": "Likely real", "color": "#3fb950"},
+    "uncertain": {"title": "Uncertain", "color": "#d29922"},
+    "ai": {"title": "Likely AI-generated", "color": "#f85149"},
 }
+ZONES = [("real", "Real"), ("uncertain", "Uncertain"), ("ai", "AI")]  # lebar 35 / 30 / 35, sama dengan ci.verdict()
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');
-:root { --ink: #E6ECE8; --muted: #9AA9A2; --card: #172320; --paper: #0F1614; --linen: #1C2926; --sand: #3E5A50;
-        --accent: #6FBF9F; --moss: #4F7A5A; --line: #2A3A35; }
-html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader { font-family: 'Inter', sans-serif; color: var(--ink); }
-.block-container { max-width: 1080px; padding-top: 2rem; padding-bottom: 3rem; }
-#MainMenu, footer, header [data-testid="stToolbar"] { visibility: hidden; }
+:root { --fg: #f0f6fc; --muted: #9198a1; --canvas: #0d1117; --subtle: #151b23; --border: #3d444d;
+        --accent: #4493f8; --radius: 6px;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+html, body, [class*="css"], .stMarkdown, .stButton, .stFileUploader, [data-testid="stTabs"] button p { font-family: var(--sans); }
+.block-container { max-width: 1012px; padding-top: 0; padding-bottom: 3rem; }
+#MainMenu, footer, header[data-testid="stHeader"] { display: none; }
 
-.hero { padding: 2.2rem 0 1.6rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
-.hero .kicker { font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
-.hero h1 { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; font-weight: 700; margin: .35rem 0 .5rem;
-           color: var(--ink) !important; letter-spacing: -.01em; line-height: 1.1; padding: 0 !important; }
-.hero h1 span { color: var(--ink) !important; }
-.hero h1 .accent { color: var(--accent) !important; font-style: normal; }
-.hero p { font-size: 1.05rem; margin: 0; color: var(--muted); max-width: 620px; line-height: 1.6; }
-.chips { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1.1rem; }
-.chip { background: var(--linen); border: 1px solid var(--line); color: var(--ink);
-        padding: .3rem .75rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; margin-bottom: 24px;
+          border-bottom: 1px solid var(--border); }
+.topbar .name { font-size: 16px; font-weight: 600; color: var(--fg); }
+.topbar .meta { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.pagehead h2 { font-size: 24px; font-weight: 600; color: var(--fg); margin: 0 0 4px; padding: 0; line-height: 1.25; }
+.pagehead p { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas); overflow: hidden; }
+.box-header { background: var(--subtle); border-bottom: 1px solid var(--border); padding: 12px 16px;
+              font-size: 14px; font-weight: 600; color: var(--fg); }
+.box-row { padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; color: var(--fg);
+           display: flex; justify-content: space-between; gap: 16px; }
+.box-row:first-of-type { border-top: 0; }
+.box-row .k { color: var(--muted); }
+.box-row .v { font-family: var(--mono); font-size: 13px; }
+.box-body { padding: 24px 20px 20px; text-align: center; }
+.how .box-row { display: block; }
+.how .box-row b { font-weight: 600; }
+.how .box-row span { color: var(--muted); }
 
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
-.step { background: var(--linen); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
-.step .num { font-family: 'Fraunces', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: var(--accent);
-             line-height: 1; margin-bottom: .5rem; }
-.step h4 { margin: 0 0 .3rem; font-size: .98rem; color: var(--ink); }
-.step p { margin: 0; font-size: .88rem; color: var(--muted); line-height: 1.5; }
+.verdict { font-size: 20px; font-weight: 600; line-height: 1.3; }
+.score { font-size: 64px; font-weight: 600; color: var(--fg); line-height: 1; margin: 16px 0 8px; letter-spacing: -.02em;
+         font-variant-numeric: tabular-nums; }
+.score small { font-size: 28px; font-weight: 400; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+.score-sub { font-size: 14px; color: var(--muted); }
+.meter { position: relative; display: grid; grid-template-columns: 35fr 30fr 35fr; gap: 3px; margin: 32px 0 0; }
+.meter .seg { height: 6px; background: #2a313c; }
+.meter .seg:first-child { border-radius: 3px 0 0 3px; }
+.meter .seg.last { border-radius: 0 3px 3px 0; }
+.meter .zone { font-size: 12px; color: var(--muted); padding-top: 5px; }
+.meter .zone.on { color: var(--fg); font-weight: 600; }
+.meter .pin { position: absolute; top: -5px; width: 4px; height: 16px; border-radius: 2px; background: var(--fg);
+              box-shadow: 0 0 0 3px var(--canvas); transform: translateX(-50%); }
+.note { font-size: 12px; color: var(--muted); margin: 12px 0 16px; line-height: 1.5; }
+.legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend .grad { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #3fb950, #d29922, #f85149); }
 
-.result { text-align: center; }
-.gauge { position: relative; width: 200px; height: 200px; margin: .4rem auto 1rem; }
-.gauge svg { transform: rotate(-90deg); }
-.gauge .val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.gauge .pct { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; font-weight: 700; line-height: 1; }
-.gauge .sub { font-size: .78rem; color: var(--muted); margin-top: .35rem; font-weight: 600; }
-.badge { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .95rem; border-radius: 999px;
-         font-weight: 700; font-size: 1rem; }
-.badge .ic { width: 22px; height: 22px; border-radius: 50%; color: #0F1614; font-weight: 800; display: inline-flex; align-items: center;
-             justify-content: center; font-size: .8rem; }
-.verdict-text { color: var(--muted); font-size: .92rem; margin: .8rem auto 0; max-width: 360px; line-height: 1.5; }
-
-.scale { margin: 1.3rem 0 .3rem; }
-.scale .bar { position: relative; height: 8px; border-radius: 999px;
-              background: linear-gradient(90deg, #5FB37E 0%, #5FB37E 35%, #D9B44A 35%, #D9B44A 65%, #E0675E 65%, #E0675E 100%); }
-.scale .marker { position: absolute; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card);
-                 border: 4px solid var(--ink); transform: translateX(-50%); }
-.scale .labels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: .45rem; font-weight: 600; }
-
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: 1.1rem; }
-.stat { background: var(--linen); border-radius: 12px; padding: .7rem .5rem; }
-.stat b { display: block; font-size: 1.1rem; color: var(--ink); }
-.stat span { font-size: .75rem; color: var(--muted); font-weight: 600; }
-
-.note { font-size: .78rem; color: #7E8C86; margin-top: 1rem; line-height: 1.5; }
-.legend { display: flex; align-items: center; gap: .6rem; font-size: .78rem; color: var(--muted); margin-top: .4rem; }
-.legend .grad { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #5FB37E, #D9B44A, #E0675E); }
-
-[data-testid="stFileUploaderDropzone"] { border: 2px dashed var(--sand); background: var(--linen); border-radius: 14px; padding: 1.6rem; }
-[data-testid="stTabs"] button p { font-weight: 600; }
-@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } .hero h1 { font-size: 2.2rem; } }
+[data-testid="stFileUploaderDropzone"] { border: 1px dashed var(--border); background: var(--subtle); border-radius: var(--radius); }
+[data-testid="stExpander"] details { border-radius: var(--radius); }
+[data-testid="stImage"] img { border-radius: var(--radius); }
 </style>
 """
 
 
-@st.cache_resource(show_spinner="Menyiapkan model. Pertama kali bisa 1–3 menit...")
+@st.cache_resource(show_spinner="Loading the model. The first run can take 1–3 minutes...")
 def load_detector():
     torch.set_num_threads(ci.default_threads())
     head_path = hf_hub_download(HEAD_REPO, HEAD_FILENAME, token=HF_TOKEN)
@@ -116,18 +105,15 @@ def html(markup: str):
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def gauge(p: float, color: str) -> str:
-    r, c = 88, 2 * np.pi * 88
-    return f"""
-<div class="gauge">
-  <svg width="210" height="210" viewBox="0 0 210 210">
-    <circle cx="105" cy="105" r="{r}" fill="none" stroke="#24332F" stroke-width="18"/>
-    <circle cx="105" cy="105" r="{r}" fill="none" stroke="{color}" stroke-width="18" stroke-linecap="round"
-            stroke-dasharray="{c * p:.1f} {c:.1f}"/>
-  </svg>
-  <div class="val"><div class="pct" style="color:{color}">{round(p * 100)}%</div>
-  <div class="sub">kemungkinan dibuat AI</div></div>
-</div>"""
+def meter(p: float, active: str) -> str:
+    """Skala 0-100 dengan tiga zona; zona hasil diberi warna dan penanda menunjuk skor."""
+    segs = "".join(
+        f'<div class="seg{" last" if key == "ai" else ""}"'
+        + (f' style="background:{VERDICTS[key]["color"]}"' if key == active else "") + "></div>"
+        for key, _ in ZONES
+    )
+    names = "".join(f'<div class="zone{" on" if key == active else ""}">{name}</div>' for key, name in ZONES)
+    return f'<div class="meter">{segs}{names}<div class="pin" style="left:{min(max(p, 0.01), 0.99) * 100:.1f}%"></div></div>'
 
 
 def patch_map(std_img: Image.Image, coords, probs) -> Image.Image:
@@ -139,7 +125,7 @@ def patch_map(std_img: Image.Image, coords, probs) -> Image.Image:
         acc[y:y + ci.PATCH, x:x + ci.PATCH] += p
         cnt[y:y + ci.PATCH, x:x + ci.PATCH] += 1
     m = acc / np.maximum(cnt, 1)
-    stops = np.array([[95, 179, 126], [217, 180, 74], [224, 103, 94]], np.float32)  # hijau, mustard, merah bata
+    stops = np.array([[63, 185, 80], [210, 153, 34], [248, 81, 73]], np.float32)  # success, attention, danger
     t = np.clip(m, 0, 1)[..., None] * 2
     low = stops[0] + (stops[1] - stops[0]) * np.clip(t, 0, 1)
     high = stops[1] + (stops[2] - stops[1]) * np.clip(t - 1, 0, 1)
@@ -150,98 +136,92 @@ def patch_map(std_img: Image.Image, coords, probs) -> Image.Image:
 
 html(CSS)
 html("""
-<div class="hero">
-  <div class="kicker">Deteksi gambar buatan AI</div>
-  <h1>Check <em class="accent">AI</em> or Real</h1>
-  <p>Unggah sebuah gambar dan lihat seberapa besar kemungkinan gambar itu dibuat oleh AI.
-  Gambar dianalisis per bagian kecil, lalu hasilnya digabungkan.</p>
-  <div class="chips">
-    <span class="chip">CLIP ViT-L/14</span><span class="chip">Tahan kompresi JPEG</span>
-    <span class="chip">Dianalisis per patch</span><span class="chip">Gambar tidak disimpan</span>
-  </div>
-</div>""")
+<div class="topbar"><span class="name">Check AI or Real</span>
+<span class="meta">E4 · CLIP ViT-L/14 + linear head</span></div>
+<div class="pagehead"><h2>Check an image</h2>
+<p>Upload an image to see how likely it is to be AI-generated.</p></div>
+""")
 
 uploaded = st.file_uploader(
-    "Seret gambar ke sini atau klik untuk memilih (JPG, PNG, WebP, HEIC · maks. 20 MB)",
+    "Image (JPG, PNG, WebP, HEIC, max 20 MB)",
     type=["jpg", "jpeg", "png", "webp", "bmp", "heic", "heif"], max_upload_size=20,
 )
 
 if uploaded is None:
     html("""
-<div class="steps">
-  <div class="step"><div class="num">1</div><h4>Unggah gambar</h4>
-    <p>Foto, ilustrasi atau gambar dari media sosial. Gambar hanya diproses di memori.</p></div>
-  <div class="step"><div class="num">2</div><h4>Dipotong per bagian</h4>
-    <p>Gambar diseragamkan lalu dipotong menjadi patch 224 × 224 piksel tanpa diperkecil, agar jejak halus generator tidak hilang.</p></div>
-  <div class="step"><div class="num">3</div><h4>Dinilai CLIP</h4>
-    <p>Setiap patch dinilai oleh CLIP ViT-L/14 dan linear head. Skor akhir adalah rata-rata semua patch.</p></div>
+<div class="box how" style="margin-top:16px">
+  <div class="box-header">How it works</div>
+  <div class="box-row"><b>1. Standardize.</b> <span>The short side is resized to 512 pixels, the same as the training data.</span></div>
+  <div class="box-row"><b>2. Split into patches.</b> <span>The image is cut into 224 × 224 pixel patches without further resizing,
+  so fine generator traces are kept.</span></div>
+  <div class="box-row"><b>3. Score.</b> <span>CLIP ViT-L/14 and a linear head score each patch. The final score is
+  the average of all patches.</span></div>
+  <div class="box-row"><span>Images are processed in memory only and are not saved.</span></div>
 </div>""")
 else:
     data = uploaded.getvalue()
     try:
         img = ci.decode(data)
     except Image.DecompressionBombError:
-        st.error("Gambar terlalu besar (lebih dari 80 megapiksel).")
+        st.error("The image is too large (over 80 megapixels).")
         st.stop()
     except Exception:
-        st.error("File ini tidak bisa dibaca sebagai gambar.")
+        st.error("This file can’t be read as an image.")
         st.stop()
 
     n = ci.count_patches(*img.size)
     if n > MAX_PATCHES:
         st.error(
-            f"Rasio aspek gambar terlalu ekstrem ({img.size[0]}×{img.size[1]} → {n} patch, batas {MAX_PATCHES}). "
-            "Potong gambar agar lebih mendekati persegi, lalu coba lagi."
+            f"The image is too long or too wide ({img.size[0]}×{img.size[1]} → {n} patches, limit {MAX_PATCHES}). "
+            "Crop it closer to a square, then try again."
         )
         st.stop()
 
     detector = load_detector()
     t0 = time.perf_counter()
-    with st.spinner(f"Menganalisis {n} patch... biasanya 10–20 detik"):
+    with st.spinner(f"Analyzing {n} patches..."):
         result = detector.predict_image(img, img.size)
     elapsed = time.perf_counter() - t0
 
     p = result.p_fake
-    v = VERDICTS[ci.verdict(p)]
-    left, right = st.columns([1.25, 1], gap="large")
+    key = ci.verdict(p)
+    v = VERDICTS[key]
+    left, right = st.columns([1.35, 1], gap="medium")
 
     with left:
-        tab_img, tab_map = st.tabs(["Gambar", "Peta per bagian"])
+        tab_img, tab_map = st.tabs(["Image", "Patch map"])
         with tab_img:
             st.image(img, width="stretch")
-            st.caption(f"{img.size[0]}×{img.size[1]} px")
         with tab_map:
             st.image(patch_map(ci.standardize(img), result.coords, result.patch_p_fake), width="stretch")
-            html('<div class="legend"><span>asli</span><div class="grad"></div><span>AI</span></div>')
-            st.caption("Warna menunjukkan skor rata-rata patch yang menutupi area itu. Ini alat bantu baca, "
-                       "bukan penanda lokasi editan.")
+            html('<div class="legend"><span>real</span><div class="grad"></div><span>AI</span></div>')
+            st.caption("Colors show the average score of the patches covering each area. This does not locate edits.")
 
     with right:
+        w, h = result.size_standardized
         html(f"""
-<div class="card result">
-  {gauge(p, v["color"])}
-  <span class="badge" style="background:{v["soft"]};color:{v["color"]}">
-    <span class="ic" style="background:{v["color"]}">{v["icon"]}</span>{v["title"]}</span>
-  <div class="verdict-text">{v["text"]}</div>
-  <div class="scale">
-    <div class="bar"><div class="marker" style="left:{p * 100:.1f}%"></div></div>
-    <div class="labels"><span>Asli</span><span>Tidak yakin</span><span>AI</span></div>
+<div class="box">
+  <div class="box-header">Result</div>
+  <div class="box-body">
+    <div class="verdict" style="color:{v["color"]}">{v["title"]}</div>
+    <div class="score">{p * 100:.0f}<small>%</small></div>
+    <div class="score-sub">chance this image is AI-generated</div>
+    {meter(p, key)}
   </div>
-  <div class="stats">
-    <div class="stat"><b>{result.n_patches}</b><span>patch</span></div>
-    <div class="stat"><b>{result.patch_p_fake.max() * 100:.0f}%</b><span>patch tertinggi</span></div>
-    <div class="stat"><b>{elapsed:.1f} dtk</b><span>waktu analisis</span></div>
-  </div>
-  <div class="note">Batas keputusan model saat evaluasi adalah 50%. Pembagian tiga warna
-  (di bawah 35%, 35–65%, di atas 65%) hanya untuk memudahkan membaca hasil.</div>
-</div>""")
+  <div class="box-row" style="border-top:1px solid var(--border)"><span class="k">Original size</span><span class="v">{img.size[0]}×{img.size[1]}</span></div>
+  <div class="box-row"><span class="k">Standardized size</span><span class="v">{w}×{h}</span></div>
+  <div class="box-row"><span class="k">Patches</span><span class="v">{result.n_patches}</span></div>
+  <div class="box-row"><span class="k">Highest patch score</span><span class="v">{result.patch_p_fake.max() * 100:.0f}%</span></div>
+  <div class="box-row"><span class="k">Analysis time</span><span class="v">{elapsed:.1f} s</span></div>
+</div>
+<div class="note">The model was evaluated with a 50% decision threshold. The &lt;35 / 35–65 / &gt;65 ranges are only a reading aid.</div>
+""")
 
-    with st.expander("Detail teknis"):
+    with st.expander("Technical details"):
         st.markdown(
             f"""
-- Model **E4**: CLIP ViT-L/14 beku (`{ci.CLIP_ID}`, revisi `{ci.CLIP_REVISION[:8]}`) + linear head (1.538 parameter), dilatih dengan augmentasi resize, blur dan JPEG.
-- Ukuran setelah standardisasi (sisi pendek 512): {result.size_standardized[0]}×{result.size_standardized[1]} px
-- p(fake) per patch: min {result.patch_p_fake.min():.2f} · median {float(np.median(result.patch_p_fake)):.2f} · maks {result.patch_p_fake.max():.2f}
-- Skor gambar = rata-rata p(fake) semua patch = {p:.4f}
+- Model **E4**: frozen CLIP ViT-L/14 (`{ci.CLIP_ID}`, revision `{ci.CLIP_REVISION[:8]}`) + linear head (1,538 parameters), trained with resize, blur and JPEG augmentation.
+- p(fake) per patch: min {result.patch_p_fake.min():.2f} · median {float(np.median(result.patch_p_fake)):.2f} · max {result.patch_p_fake.max():.2f}
+- Image score = mean p(fake) over all patches = {p:.4f}
 """
         )
